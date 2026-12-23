@@ -43,8 +43,16 @@ jobs:
       - name: Resolve the Gradle build classpath
         run: bash platforms/android/resolve-gradle-classpath.sh
       - name: Build the locked resources and APK
+        env:
+          LOCAL_DOUBLEKEY_KEYSTORE_BASE64: ${{ secrets.LOCAL_DOUBLEKEY_KEYSTORE_BASE64 }}
+          LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD: ${{ secrets.LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          test -n "$LOCAL_DOUBLEKEY_KEYSTORE_BASE64" && test -n "$LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD"
+          export MSIME_ANDROID_RELEASE_KEYSTORE="$RUNNER_TEMP/msime-doublekey.p12"
+          export MSIME_ANDROID_RELEASE_KEYSTORE_PASSWORD="$LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD"
+          trap 'rm -f "$MSIME_ANDROID_RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$LOCAL_DOUBLEKEY_KEYSTORE_BASE64" | base64 --decode > "$MSIME_ANDROID_RELEASE_KEYSTORE"
           mkdir -p target/resources
           resource_dir="$(cargo run --quiet -p msime-client-core --example install_resources -- target/resources)"
           bash platforms/android/build-apk.sh "$resource_dir"
