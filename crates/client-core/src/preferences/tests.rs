@@ -5918,6 +5918,7 @@ fn cantonese_zhuyin_and_vietnamese_touch_schemes_are_appended_and_opt_in() {
             TouchKeyboardScheme::Shoudao,
             TouchKeyboardScheme::Wubi,
             TouchKeyboardScheme::Handwriting,
+            TouchKeyboardScheme::FourteenKey,
         ]
     );
     for scheme in [
@@ -5983,9 +5984,15 @@ fn cantonese_zhuyin_and_vietnamese_touch_schemes_are_appended_and_opt_in() {
             serde_json::from_value::<TouchKeyboardScheme>(serde_json::json!(id)).unwrap(),
             scheme
         );
-        assert!(!TouchKeyboardSchemePreferences::default()
-            .enabled
-            .contains(&scheme));
+        if scheme == TouchKeyboardScheme::FourteenKey {
+            assert!(TouchKeyboardSchemePreferences::default()
+                .enabled
+                .contains(&scheme), "本地 fork 默认启用全拼 14 键");
+        } else {
+            assert!(!TouchKeyboardSchemePreferences::default()
+                .enabled
+                .contains(&scheme));
+        }
     }
     // The picker grid follows ALL, and a set orders the same way.
     let all: Vec<_> = TouchKeyboardScheme::ALL
@@ -6037,6 +6044,7 @@ fn upgrade_without_a_stored_touch_scheme_list_keeps_the_previous_default() {
     }
     assert!(TouchKeyboardScheme::DEFAULT_ENABLED
         .iter()
+        .filter(|scheme| **scheme != TouchKeyboardScheme::FourteenKey)
         .all(|scheme| legacy.contains(scheme)));
 
     let dir = tempfile::tempdir().unwrap();

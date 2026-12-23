@@ -1265,10 +1265,15 @@ final class ImeLetterRows {
         return separator;
     }
 
-    /** 14/18 键的一个字母键：点按送这一组的首字母；能画角标：右上角是这一键的符号（{@link GridLetterHintTable}，#11063），由 {@link #updateGridLetterCornerHints} 跟着中文标点和「显示字母键角标」更新；滑动和长按见 {@link #bindGridLetterGestures}。 */
+    /** 14/18 键的一个字母键：点按默认送这一组的首字母；本地自用的「双键分半定字」打开时，14 键全拼/双拼的两字母键按触点落在左半还是右半送大写精确码（见 {@link FourteenKeyExactTapPolicy}）。能画角标：右上角是这一键的符号（{@link GridLetterHintTable}，#11063），由 {@link #updateGridLetterCornerHints} 跟着中文标点和「显示字母键角标」更新；滑动和长按见 {@link #bindGridLetterGestures}。 */
     private Button fourteenLetterKey(FourteenKeyLayout.Key key, boolean eighteen) {
+        final float[] downX = {0f};
+        final boolean[] touchDown = {false};
+        final Button[] button = new Button[1];
         KeyHintButton keyButton = s.keyboardKey(new KeyHintButton(s), FourteenKeyLayout.face(key),
-            FourteenKeyLayout.description(key), () -> s.gridKey(key.input()));
+            FourteenKeyLayout.description(key), () -> clickFourteenKey(key, eighteen, downX[0], touchDown[0],
+                button[0] == null ? 0f : button[0].getWidth()));
+        button[0] = keyButton;
         s.keyId(keyButton, eighteen ? EighteenKeyLayout.keyId(key) : FourteenKeyLayout.keyId(key));
         String face = FourteenKeyLayout.face(key, fourteenShuangpin());
         keyButton.setText(face);
@@ -1282,8 +1287,20 @@ final class ImeLetterRows {
         keyButton.setKeyboardRole(KeyboardKeyRole.KEY);
         gridLetterButtons.add(keyButton);
         gridLetterKeys.add(key);
-        bindGridLetterGestures(keyButton, key, eighteen);
+        bindGridLetterGestures(keyButton, key, eighteen, downX, touchDown);
         return keyButton;
+    }
+
+    /** 14/18 键的点击：本地「双键分半定字」打开时，14 键的两字母键按落点左半/右半送大写精确码；单字母键、18 键和关闭时保持原来的整组码。 */
+    private void clickFourteenKey(FourteenKeyLayout.Key key, boolean eighteen, float downX,
+            boolean touchDown, float keyWidth) {
+        char input = key.input();
+        if (!eighteen && touchDown && touchPreference(AndroidLocalSettings.DOUBLE_KEY_EXACT_TAPS)
+                && s.displayedTouchLayout(s.view) == MSIMEInputService.FOURTEEN_KEY_LAYOUT) {
+            input = FourteenKeyExactTapPolicy.input(key.letters(), downX, keyWidth,
+                true, InputViewValuePolicy.scheme(s.view, -1));
+        }
+        s.gridKey(input);
     }
 
     /** 键行是否需要按新的 14/18 键字母键宽度重建：设置页或同步改了 `touch_fourteen_key_letter_widths` 之后。没建 14/18 键时不算。 */
@@ -1307,7 +1324,8 @@ final class ImeLetterRows {
      *
      * <p>「组字中」按 Engine 的 `editing_text` 判断（{@link MSIMEInputService#hasEngineComposition}），不看候选栏：上屏后联想也显示候选栏，但那时滑动和长按照常出符号和选项。组字中纵滑和长按都是一次普通点按，长按不再先结束组字。点按始终交给按钮（{@link MSIMEInputService#gridKey}）；组字中位移让按钮自己取消了点击时，这里补一次。长按经按钮的长按回调触发，读屏的长按动作也走这一条；主线程卡住、抬起先于长按回调送达时，松手按事件时间补判（{@link GridKeyGesturePolicy.Gesture#holdAtRelease}）。
      */
-    private void bindGridLetterGestures(Button key, FourteenKeyLayout.Key gridKey, boolean eighteen) {
+    private void bindGridLetterGestures(Button key, FourteenKeyLayout.Key gridKey, boolean eighteen,
+            float[] downX, boolean[] touchDown) {
         final String hint = GridLetterHintTable.hint(gridKey, eighteen);
         final GridKeyGesturePolicy.Gesture[] gesture = {new GridKeyGesturePolicy.Gesture(null, hint != null)};
         final boolean[] touching = new boolean[1];
@@ -1327,6 +1345,9 @@ final class ImeLetterRows {
                 case MotionEvent.ACTION_DOWN -> {
                     s.imeLayoutRows.dismissNineKeyHoldOptions();
                     face[0] = key.getText().toString();
+                    // 分半定字按按下点算，不看抬起点：抬指常会跳一点（与滑动判定同一理由）。
+                    downX[0] = event.getX();
+                    touchDown[0] = true;
                     // 全拼和双拼的两字母键横滑限定字母，五笔 14 键只点按。每次按下按当前方案重建。
                     String exactLetters = EighteenKeySwipePolicy.exactLetters(gridKey.letters(),
                         InputViewValuePolicy.scheme(s.view, -1));
@@ -1370,6 +1391,7 @@ final class ImeLetterRows {
                                     key.getHeight(), ViewConfiguration.get(s).getScaledTouchSlop())
                                     && current.holdAtRelease(event.getEventTime() - event.getDownTime(),
                                         ViewConfiguration.getLongPressTimeout())) {
+                                touchDown[0] = false;
                                 cancelKeyTouch(key, event);
                                 s.imeLayoutRows.showGridLetterOptions(key, gridKey.letters(), hint,
                                     symbolFace(gridKey, eighteen));
@@ -1377,10 +1399,15 @@ final class ImeLetterRows {
                                 s.countKey(key);
                                 return true;
                             }
-                            if (!current.forcesTap()) return false;
+                            if (!current.forcesTap()) {
+                                // 按钮自己的点击排在这次触摸返回之后；先让它读到本次按下点，再由主线程消息清掉。
+                                key.post(() -> touchDown[0] = false);
+                                return false;
+                            }
                             // 组字中的按压、关闭符号滑动后或没滑到「滑动距离」的纵滑都等价于一次点按，即使位移让按钮取消点击。先取消按钮触摸，避免再补一次点击或长按。
                             cancelKeyTouch(key, event);
                             key.performClick();
+                            touchDown[0] = false;
                             return true;
                         }
                         case SYMBOL -> {
@@ -1392,6 +1419,7 @@ final class ImeLetterRows {
                                 } else {
                                     key.performClick();
                                 }
+                                touchDown[0] = false;
                                 return true;
                             }
                             s.imeKeyFeedback.playFeedback(key);
@@ -1399,7 +1427,7 @@ final class ImeLetterRows {
                             s.imeLayoutRows.commitGridLetterHint(hint);
                         }
                         // 滑出符号后又滑回取消：什么都不输入。
-                        case DISARMED -> cancelKeyTouch(key, event);
+                        case DISARMED -> { touchDown[0] = false; cancelKeyTouch(key, event); }
                         case LETTER -> {
                             key.setPressed(false);
                             char selected = current.selected();
@@ -1411,18 +1439,23 @@ final class ImeLetterRows {
                         }
                         case OPTIONS -> {
                             cancelKeyTouch(key, event);
-                            if (s.imeLayoutRows.finishLetterOptions(key, event)) return true;
+                            if (s.imeLayoutRows.finishLetterOptions(key, event)) {
+                                touchDown[0] = false;
+                                return true;
+                            }
                             // 没拖进选项：弹窗留着等点选，这一下算这个键的一次按压。
                             s.imeKeyFeedback.playFeedback(key);
                             s.countKey(key);
                         }
                         case CANCELLED -> key.setPressed(false);
                     }
+                    touchDown[0] = false;
                     return true;
                 }
                 case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP,
                         MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
                     touching[0] = false;
+                    touchDown[0] = false;
                     current.cancel();
                     cancelKeyTouch(key, event);
                     key.setText(face[0]);

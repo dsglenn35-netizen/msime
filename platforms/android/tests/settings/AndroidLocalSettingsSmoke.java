@@ -63,6 +63,10 @@ public final class AndroidLocalSettingsSmoke {
         check(settings.bool(AndroidLocalSettings.LETTER_CORNER_HINTS), "letter corner hints are drawn by default");
         check(AndroidLocalSettings.spec(AndroidLocalSettings.LETTER_CORNER_HINTS).synced,
             "letter corner hints sync like the swipe switch beside them");
+        check(settings.bool(AndroidLocalSettings.DOUBLE_KEY_EXACT_TAPS),
+            "本地 fork 的双键分半定字默认打开");
+        check(!AndroidLocalSettings.spec(AndroidLocalSettings.DOUBLE_KEY_EXACT_TAPS).synced,
+            "双键分半定字只留本机，不改账号同步字段");
         AndroidLocalSettings.Snapshot explicitDown = new AndroidLocalSettings.Snapshot(
             AndroidLocalSettings.accepted(Map.of(AndroidLocalSettings.SWIPE_SYMBOLS_DIRECTION, "down")));
         check("down".equals(explicitDown.choice(AndroidLocalSettings.SWIPE_SYMBOLS_DIRECTION)),

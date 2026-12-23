@@ -53,6 +53,8 @@ public final class AndroidLocalSettings {
     public static final String SWIPE_SYMBOLS_DISTANCE = "platform.android.swipe_symbols_distance";
     /** 「显示字母键角标」：26 键与 14/18 键字母键右上角画不画角标符号，默认画（#10587、#11063）。只管画不画，长按和「滑动输入符号」照样输入角标。 */
     public static final String LETTER_CORNER_HINTS = "platform.android.letter_corner_hints";
+    /** 本地 fork 的「双键分半定字」：全拼和双拼的 14 键两字母键按落点在左半/右半送精确字母，默认开；关闭后恢复整键组码。只留本机，不随账号同步。 */
+    public static final String DOUBLE_KEY_EXACT_TAPS = "platform.android.double_key_exact_taps";
     public static final String SPACE_CURSOR = "platform.android.space_cursor";
     public static final String SPACE_VOICE = "platform.android.space_voice";
     /** 双击空格在句末输入句号，默认关，只在本机保存。 */
@@ -271,6 +273,7 @@ public final class AndroidLocalSettings {
         integer(SWIPE_SYMBOLS_DISTANCE, SwipeHintPolicy.DEFAULT_THRESHOLD_DP, false,
             SwipeHintPolicy.MIN_THRESHOLD_DP, SwipeHintPolicy.MAX_THRESHOLD_DP, SwipeHintPolicy.THRESHOLD_STEP_DP);
         bool(LETTER_CORNER_HINTS, true, true);
+        bool(DOUBLE_KEY_EXACT_TAPS, true, false);
         bool(SPACE_CURSOR, true, true);
         bool(SPACE_VOICE, true, true);
         bool(SPACE_DOUBLE_TAP_PERIOD, false, false);

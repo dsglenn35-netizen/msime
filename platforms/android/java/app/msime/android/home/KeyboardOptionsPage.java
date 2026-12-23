@@ -355,6 +355,12 @@ public class KeyboardOptionsPage extends ReloadingDetailPage {
         // 只管画不画，不跟着「滑动输入符号」置灰：关掉滑动后长按仍输入角标，键面上的角标仍有用（#10587）。
         gestures.toggle(UiText.label("显示字母键角标"), null, settings.bool(AndroidLocalSettings.LETTER_CORNER_HINTS),
             checked -> saveLocalSetting(AndroidLocalSettings.LETTER_CORNER_HINTS, checked)).help(UiText.label("26 键和 14/18 键字母键右上角显示长按或滑动输入的符号；关闭后只是不显示，长按和滑动照样输入"));
+        if (KeyboardScheme.QUANPIN_FOURTEEN_KEY.offeredBy(edition)) {
+            gestures.toggle(UiText.label("双键分半定字"), null,
+                settings.bool(AndroidLocalSettings.DOUBLE_KEY_EXACT_TAPS),
+                checked -> saveLocalSetting(AndroidLocalSettings.DOUBLE_KEY_EXACT_TAPS, checked))
+                .help(UiText.label("全拼和双拼的 14 键两字母键：点左半边输入左字母、右半边输入右字母，候选按确定的拼音出；关闭后一次点按输入整组，由引擎猜测读音"));
+        }
         if (KeyboardScheme.QUANPIN.offeredBy(edition) || KeyboardScheme.XIAOHE.offeredBy(edition)) {
             gestures.toggle(UiText.label("拼音 26 键备用标点布局"), null,
                 preferences.optBoolean(PinyinSymbolLayout.PREFERENCE, false),
