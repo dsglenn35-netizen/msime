@@ -1,0 +1,61 @@
+name: Local double-key APK
+
+# 只给这个本地 fork 的分支用：从同一份源码各打一个 x86_64（模拟器验收）和 arm64-v8a（真机安装）包。
+# 不发布、不创建 release、不读仓库的正式签名密钥；build-apk.sh 在此环境会退回开发证书。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - local/pinyin-double-key
+      - local/pinyin-double-key-*
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: x86_64
+            target: x86_64-linux-android
+            artifact: msime-baseline-x86_64
+    env:
+      MSIME_EDITION: pinyin
+      MSIME_ANDROID_ABIS: ${{ matrix.abi }}
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=5000
+      MSIME_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Android NDK
+        run: bash platforms/android/install-ndk.sh
+      - name: Prepare pinned vcpkg and the Rust Android target
+        run: |
+          set -euo pipefail
+          bash platforms/windows/bootstrap-vcpkg.sh
+          bash scripts/rustup-install.sh "${{ matrix.target }}"
+      - name: Resolve the Gradle build classpath
+        run: bash platforms/android/resolve-gradle-classpath.sh
+      - name: Build the locked resources and APK
+        env:
+          LOCAL_DOUBLEKEY_KEYSTORE_BASE64: ${{ secrets.LOCAL_DOUBLEKEY_KEYSTORE_BASE64 }}
+          LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD: ${{ secrets.LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$LOCAL_DOUBLEKEY_KEYSTORE_BASE64" && test -n "$LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD"
+          export MSIME_ANDROID_RELEASE_KEYSTORE="$RUNNER_TEMP/msime-doublekey.p12"
+          export MSIME_ANDROID_RELEASE_KEYSTORE_PASSWORD="$LOCAL_DOUBLEKEY_KEYSTORE_PASSWORD"
+          trap 'rm -f "$MSIME_ANDROID_RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$LOCAL_DOUBLEKEY_KEYSTORE_BASE64" | base64 --decode > "$MSIME_ANDROID_RELEASE_KEYSTORE"
+          mkdir -p target/resources
+          resource_dir="$(cargo run --quiet -p msime-client-core --example install_resources -- target/resources)"
+          bash platforms/android/build-apk.sh "$resource_dir"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: target/android/msime-android-pinyin.apk
+          if-no-files-found: error
